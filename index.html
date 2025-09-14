@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Economic Dispatch Calculator (Cubic Cost)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/feather-icons"></script>
+    <script src="https://cdn.jsdelivr.net/npm/feather-icons/dist/feather.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <style>
+        .generator-input {
+            transition: all 0.3s ease;
+        }
+        .generator-input:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .result-table {
+            max-height: 500px;
+            overflow-y: auto;
+        }
+        .scrollbar-hide::-webkit-scrollbar {
+            display: none;
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div class="container mx-auto px-4 py-8">
+        <div class="text-center mb-8">
+            <h1 class="text-3xl font-bold text-indigo-700 mb-2">Economic Dispatch Calculator</h1>
+            <p class="text-gray-600">Cubic Cost Function with Lambda Iteration Method</p>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-md p-6 mb-8">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                    <h2 class="text-xl font-semibold text-gray-800 mb-4">System Parameters</h2>
+                    <div class="space-y-4">
+                        <div>
+                            <label for="p_load" class="block text-sm font-medium text-gray-700 mb-1">Total Load Demand (MW)</label>
+                            <input type="number" id="p_load" value="2500" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                        </div>
+                        <div>
+                            <label for="lambda_initial" class="block text-sm font-medium text-gray-700 mb-1">Initial Lambda ($/MWh)</label>
+                            <input type="number" step="0.01" id="lambda_initial" value="8.0" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                        </div>
+                        <div>
+                            <label for="fuel_cost" class="block text-sm font-medium text-gray-700 mb-1">Fuel Cost ($/MBtu)</label>
+                            <input type="number" step="0.01" id="fuel_cost" value="1.0" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                        </div>
+                        <div>
+                            <label for="tolerance" class="block text-sm font-medium text-gray-700 mb-1">Tolerance (MW)</label>
+                            <input type="number" step="0.01" id="tolerance" value="0.5" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                        </div>
+                        <div>
+                            <label for="max_iterations" class="block text-sm font-medium text-gray-700 mb-1">Max Iterations</label>
+                            <input type="number" id="max_iterations" value="1000" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-xl font-semibold text-gray-800">Generator Data</h2>
+                        <button id="add-generator" class="flex items-center text-sm bg-indigo-600 text-white px-3 py-1 rounded-md hover:bg-indigo-700 transition">
+                            <i data-feather="plus" class="w-4 h-4 mr-1"></i> Add Generator
+                        </button>
+                    </div>
+                    <div id="generators-container" class="space-y-4">
+                        <!-- Generator 1 -->
+                        <div class="generator-input bg-gray-50 p-4 rounded-lg border border-gray-200">
+                            <div class="flex justify-between items-center mb-2">
+                                <h3 class="font-medium text-gray-700">Generator 1</h3>
+                                <button class="remove-generator text-red-500 hover:text-red-700">
+                                    <i data-feather="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs text-gray-500 mb-1">A</label>
+                                    <input type="number" step="0.01" value="749.55" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-gray-500 mb-1">B</label>
+                                    <input type="number" step="0.01" value="6.95" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-gray-500 mb-1">C (×10⁻⁴)</label>
+                                    <input type="number" step="0.00001" value="0.000968" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-gray-500 mb-1">D (×10⁻⁷)</label>
+                                    <input type="number" step="0.0000001" value="0.000000127" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-gray-500 mb-1">P_min (MW)</label>
+                                    <input type="number" value="320" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-gray-500 mb-1">P_max (MW)</label>
+                                    <input type="number" value="800" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Generator 2 -->
+                        <div class="generator-input bg-gray-50 p-4 rounded-lg border border-gray-200">
+                            <div class="flex justify-between items-center mb-2">
+                                <h3 class="font-medium text-gray-700">Generator 2</h3>
+                                <button class="remove-generator text-red-500 hover:text-red-700">
+                                    <i data-feather="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs text-gray-500 mb-1">A</label>
+                                    <input type="number" step="0.01" value="1285.0" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-gray-500 mb-1">B</label>
+                                    <input type="number" step="0.01" value="7.051" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-gray-500 mb-1">C (×10⁻⁴)</label>
+                                    <input type="number" step="0.00001" value="0.0007375" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-gray-500 mb-1">D (×10⁻⁸)</label>
+                                    <input type="number" step="0.0000001" value="0.00000006453" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-gray-500 mb-1">P_min (MW)</label>
+                                    <input type="number" value="300" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-gray-500 mb-1">P_max (MW)</label>
+                                    <input type="number" value="1200" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Generator 3 -->
+                        <div class="generator-input bg-gray-50 p-4 rounded-lg border border-gray-200">
+                            <div class="flex justify-between items-center mb-2">
+                                <h3 class="font-medium text-gray-700">Generator 3</h3>
+                                <button class="remove-generator text-red-500 hover:text-red-700">
+                                    <i data-feather="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs text-gray-500 mb-1">A</label>
+                                    <input type="number" step="0.01" value="1531.0" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-gray-500 mb-1">B</label>
+                                    <input type="number" step="0.01" value="6.531" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-gray-500 mb-1">C (×10⁻⁴)</label>
+                                    <input type="number" step="0.00001" value="0.00104" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-gray-500 mb-1">D (×10⁻⁸)</label>
+                                    <input type="number" step="0.0000001" value="0.0000000998" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-gray-500 mb-1">P_min (MW)</label>
+                                    <input type="number" value="275" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-gray-500 mb-1">P_max (MW)</label>
+                                    <input type="number" value="1100" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-6 flex justify-center space-x-4">
+                <button id="calculate-btn" class="px-6 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 transition flex items-center">
+                    <i data-feather="calculator" class="w-4 h-4 mr-2"></i> Calculate
+                </button>
+                <button id="reset-btn" class="px-6 py-2 bg-gray-200 text-gray-700 rounded-md hover:bg-gray-300 transition flex items-center">
+                    <i data-feather="refresh-ccw" class="w-4 h-4 mr-2"></i> Reset
+                </button>
+            </div>
+        </div>
+
+        <div id="results-section" class="hidden bg-white rounded-xl shadow-md p-6 mb-8">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-semibold text-gray-800">Results</h2>
+                <button id="export-btn" class="flex items-center text-sm bg-green-600 text-white px-3 py-1 rounded-md hover:bg-green-700 transition">
+                    <i data-feather="download" class="w-4 h-4 mr-1"></i> Export to Excel
+                </button>
+            </div>
+
+            <div id="final-result" class="mb-6 p-4 bg-indigo-50 rounded-lg border border-indigo-100">
+                <h3 class="font-medium text-indigo-800 mb-2">Final Dispatch Solution</h3>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div class="bg-white p-3 rounded border border-gray-200">
+                        <p class="text-xs text-gray-500">Final Lambda</p>
+                        <p id="final-lambda" class="text-lg font-semibold text-indigo-600">-</p>
+                    </div>
+                    <div class="bg-white p-3 rounded border border-gray-200">
+                        <p class="text-xs text-gray-500">Total Generation</p>
+                        <p id="total-generation" class="text-lg font-semibold text-indigo-600">-</p>
+                    </div>
+                    <div class="bg-white p-3 rounded border border-gray-200">
+                        <p class="text-xs text-gray-500">Iterations</p>
+                        <p id="iterations-count" class="text-lg font-semibold text-indigo-600">-</p>
+                    </div>
+                </div>
+
+                <div class="mt-4">
+                    <h4 class="text-sm font-medium text-gray-700 mb-2">Generator Outputs</h4>
+                    <div id="generator-outputs" class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        <!-- Generator outputs will be inserted here -->
+                    </div>
+                </div>
+            </div>
+
+            <div class="result-table bg-gray-50 p-4 rounded-lg border border-gray-200 scrollbar-hide">
+                <h3 class="font-medium text-gray-700 mb-3">Iteration Details</h3>
+                <div class="overflow-x-auto">
+                    <table id="iteration-table" class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-100">
+                            <tr>
+                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Iteration</th>
+                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Lambda ($/MWh)</th>
+                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Total Power (MW)</th>
+                                <!-- Generator columns will be added dynamically -->
+                            </tr>
+                        </thead>
+                        <tbody id="iteration-body" class="bg-white divide-y divide-gray-200">
+                            <!-- Iteration data will be inserted here -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        feather.replace();
+
+        // Add generator button
+        document.getElementById('add-generator').addEventListener('click', function() {
+            const container = document.getElementById('generators-container');
+            const count = container.children.length + 1;
+            
+            const generatorHTML = `
+                <div class="generator-input bg-gray-50 p-4 rounded-lg border border-gray-200">
+                    <div class="flex justify-between items-center mb-2">
+                        <h3 class="font-medium text-gray-700">Generator ${count}</h3>
+                        <button class="remove-generator text-red-500 hover:text-red-700">
+                            <i data-feather="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">A</label>
+                            <input type="number" step="0.01" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">B</label>
+                            <input type="number" step="0.01" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">C (×10⁻⁴)</label>
+                            <input type="number" step="0.00001" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">D (×10⁻⁷)</label>
+                            <input type="number" step="0.0000001" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">P_min (MW)</label>
+                            <input type="number" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">P_max (MW)</label>
+                            <input type="number" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            container.insertAdjacentHTML('beforeend', generatorHTML);
+            feather.replace();
+            
+            // Add event listener to the new remove button
+            container.lastElementChild.querySelector('.remove-generator').addEventListener('click', function() {
+                if (container.children.length > 1) {
+                    container.removeChild(container.lastElementChild);
+                } else {
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'Cannot remove',
+                        text: 'You must have at least one generator',
+                    });
+                }
+            });
+        });
+
+        // Add event listeners to existing remove buttons
+        document.querySelectorAll('.remove-generator').forEach(button => {
+            button.addEventListener('click', function() {
+                const container = document.getElementById('generators-container');
+                if (container.children.length > 1) {
+                    container.removeChild(this.closest('.generator-input'));
+                } else {
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'Cannot remove',
+                        text: 'You must have at least one generator',
+                    });
+                }
+            });
+        });
+
+        // Reset button
+        document.getElementById('reset-btn').addEventListener('click', function() {
+            // Reset input fields to default values
+            document.getElementById('p_load').value = '2500';
+            document.getElementById('lambda_initial').value = '8.0';
+            document.getElementById('fuel_cost').value = '1.0';
+            document.getElementById('tolerance').value = '0.5';
+            document.getElementById('max_iterations').value = '1000';
+            
+            // Reset generator data to default (3 generators)
+            const container = document.getElementById('generators-container');
+            container.innerHTML = `
+                <!-- Generator 1 -->
+                <div class="generator-input bg-gray-50 p-4 rounded-lg border border-gray-200">
+                    <div class="flex justify-between items-center mb-2">
+                        <h3 class="font-medium text-gray-700">Generator 1</h3>
+                        <button class="remove-generator text-red-500 hover:text-red-700">
+                            <i data-feather="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">A</label>
+                            <input type="number" step="0.01" value="749.55" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">B</label>
+                            <input type="number" step="0.01" value="6.95" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">C (×10⁻⁴)</label>
+                            <input type="number" step="0.00001" value="0.000968" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">D (×10⁻⁷)</label>
+                            <input type="number" step="0.0000001" value="0.000000127" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">P_min (MW)</label>
+                            <input type="number" value="320" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">P_max (MW)</label>
+                            <input type="number" value="800" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Generator 2 -->
+                <div class="generator-input bg-gray-50 p-4 rounded-lg border border-gray-200">
+                    <div class="flex justify-between items-center mb-2">
+                        <h3 class="font-medium text-gray-700">Generator 2</h3>
+                        <button class="remove-generator text-red-500 hover:text-red-700">
+                            <i data-feather="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">A</label>
+                            <input type="number" step="0.01" value="1285.0" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">B</label>
+                            <input type="number" step="0.01" value="7.051" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">C (×10⁻⁴)</label>
+                            <input type="number" step="0.00001" value="0.0007375" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">D (×10⁻⁸)</label>
+                            <input type="number" step="0.0000001" value="0.00000006453" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">P_min (MW)</label>
+                            <input type="number" value="300" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">P_max (MW)</label>
+                            <input type="number" value="1200" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Generator 3 -->
+                <div class="generator-input bg-gray-50 p-4 rounded-lg border border-gray-200">
+                    <div class="flex justify-between items-center mb-2">
+                        <h3 class="font-medium text-gray-700">Generator 3</h3>
+                        <button class="remove-generator text-red-500 hover:text-red-700">
+                            <i data-feather="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">A</label>
+                            <input type="number" step="0.01" value="1531.0" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">B</label>
+                            <input type="number" step="0.01" value="6.531" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">C (×10⁻⁴)</label>
+                            <input type="number" step="0.00001" value="0.00104" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">D (×10⁻⁸)</label>
+                            <input type="number" step="0.0000001" value="0.0000000998" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">P_min (MW)</label>
+                            <input type="number" value="275" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">P_max (MW)</label>
+                            <input type="number" value="1100" class="w-full px-3 py-1 text-sm border border-gray-300 rounded">
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            // Hide results section
+            document.getElementById('results-section').classList.add('hidden');
+            
+            // Add event listeners to new remove buttons
+            document.querySelectorAll('.remove-generator').forEach(button => {
+                button.addEventListener('click', function() {
+                    const container = document.getElementById('generators-container');
+                    if (container.children.length > 1) {
+                        container.removeChild(this.closest('.generator-input'));
+                    } else {
+                        Swal.fire({
+                            icon: 'warning',
+                            title: 'Cannot remove',
+                            text: 'You must have at least one generator',
+                        });
+                    }
+                });
+            });
+            
+            feather.replace();
+        });
+
+        // Calculate button
+        document.getElementById('calculate-btn').addEventListener('click', function() {
+            // Get input values
+            const p_load = parseFloat(document.getElementById('p_load').value);
+            const lambda_initial = parseFloat(document.getElementById('lambda_initial').value);
+            const fuel_cost = parseFloat(document.getElementById('fuel_cost').value);
+            const tolerance = parseFloat(document.getElementById('tolerance').value);
+            const max_iterations = parseInt(document.getElementById('max_iterations').value);
+            
+            // Validate inputs
+            if (isNaN(p_load) || isNaN(lambda_initial) || isNaN(fuel_cost) || isNaN(tolerance) || isNaN(max_iterations)) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Invalid Input',
+                    text: 'Please fill all fields with valid numbers',
+                });
+                return;
+            }
+            
+            if (p_load <= 0) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Invalid Load',
+                    text: 'Load demand must be greater than 0',
+                });
+                return;
+            }
+            
+            // Get generator data
+            const generatorInputs = document.querySelectorAll('.generator-input');
+            const generator_data = [];
+            
+            generatorInputs.forEach((gen, index) => {
+                const inputs = gen.querySelectorAll('input');
+                generator_data.push({
+                    'A': parseFloat(inputs[0].value),
+                    'B': parseFloat(inputs[1].value),
+                    'C': parseFloat(inputs[2].value),
+                    'D': parseFloat(inputs[3].value),
+                    'p_min': parseFloat(inputs[4].value),
+                    'p_max': parseFloat(inputs[5].value)
+                });
+                
+                // Validate generator data
+                if (isNaN(generator_data[index].A) || isNaN(generator_data[index].B) || 
+                    isNaN(generator_data[index].C) || isNaN(generator_data[index].D) || 
+                    isNaN(generator_data[index].p_min) || isNaN(generator_data[index].p_max)) {
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Invalid Generator Data',
+                        text: `Please fill all fields for Generator ${index + 1}`,
+                    });
+                    return;
+                }
+                
+                if (generator_data[index].p_min >= generator_data[index].p_max) {
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Invalid Power Limits',
+                        text: `P_min must be less than P_max for Generator ${index + 1}`,
+                    });
+                    return;
+                }
+            });
+            
+            // Calculate minimum possible generation
+            const min_total = generator_data.reduce((sum, gen) => sum + gen.p_min, 0);
+            if (p_load < min_total) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Load Too Low',
+                    text: `Total load (${p_load} MW) is less than minimum possible generation (${min_total} MW)`,
+                });
+                return;
+            }
+            
+            // Calculate maximum possible generation
+            const max_total = generator_data.reduce((sum, gen) => sum + gen.p_max, 0);
+            if (p_load > max_total) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Load Too High',
+                    text: `Total load (${p_load} MW) exceeds maximum possible generation (${max_total} MW)`,
+                });
+                return;
+            }
+            
+            // Perform economic dispatch calculation
+            const result = economic_dispatch_cubic(generator_data, p_load, fuel_cost, lambda_initial, tolerance, max_iterations);
+            
+            if (result) {
+                // Show results section
+                const resultsSection = document.getElementById('results-section');
+                resultsSection.classList.remove('hidden');
+                
+                // Display final results
+                document.getElementById('final-lambda').textContent = `${result.lambda_final.toFixed(4)} $/MWh`;
+                document.getElementById('total-generation').textContent = `${result.total_generation.toFixed(1)} MW`;
+                document.getElementById('iterations-count').textContent = result.iterations;
+                
+                // Display generator outputs
+                const generatorOutputs = document.getElementById('generator-outputs');
+                generatorOutputs.innerHTML = '';
+                
+                result.power_schedule.forEach((power, index) => {
+                    generatorOutputs.innerHTML += `
+                        <div class="bg-white p-3 rounded border border-gray-200">
+                            <p class="text-xs text-gray-500">Generator ${index + 1}</p>
+                            <p class="text-lg font-semibold text-indigo-600">${power.toFixed(1)} MW</p>
+                        </div>
+                    `;
+                });
+                
+                // Display iteration details
+                const iterationBody = document.getElementById('iteration-body');
+                iterationBody.innerHTML = '';
+                
+                // Add generator headers to table
+                const thead = document.querySelector('#iteration-table thead tr');
+                // Remove existing generator headers
+                while (thead.children.length > 3) {
+                    thead.removeChild(thead.lastChild);
+                }
+                
+                // Add new generator headers
+                for (let i = 0; i < generator_data.length; i++) {
+                    const th = document.createElement('th');
+                    th.className = 'px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase';
+                    th.textContent = `P${i+1} (MW)`;
+                    thead.appendChild(th);
+                }
+                
+                // Add iteration data
+                result.iteration_details.forEach(detail => {
+                    const row = document.createElement('tr');
+                    
+                    const iterationCell = document.createElement('td');
+                    iterationCell.className = 'px-4 py-2 whitespace-nowrap text-sm text-gray-900';
+                    iterationCell.textContent = detail.iteration;
+                    row.appendChild(iterationCell);
+                    
+                    const lambdaCell = document.createElement('td');
+                    lambdaCell.className = 'px-4 py-2 whitespace-nowrap text-sm text-gray-900';
+                    lambdaCell.textContent = detail.lambda.toFixed(4);
+                    row.appendChild(lambdaCell);
+                    
+                    const totalCell = document.createElement('td');
+                    totalCell.className = 'px-4 py-2 whitespace-nowrap text-sm text-gray-900';
+                    totalCell.textContent = detail.total_power.toFixed(1);
+                    row.appendChild(totalCell);
+                    
+                    // Add generator outputs
+                    detail.power_schedule.forEach(power => {
+                        const cell = document.createElement('td');
+                        cell.className = 'px-4 py-2 whitespace-nowrap text-sm text-gray-900';
+                        cell.textContent = power.toFixed(1);
+                        row.appendChild(cell);
+                    });
+                    
+                    iterationBody.appendChild(row);
+                });
+                
+                // Scroll to results
+                resultsSection.scrollIntoView({ behavior: 'smooth' });
+            } else {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Calculation Failed',
+                    text: 'The calculation did not converge within the maximum iterations',
+                });
+            }
+        });
+
+        // Export to Excel button
+        document.getElementById('export-btn').addEventListener('click', function() {
+            // Get iteration details from the table
+            const headers = Array.from(document.querySelectorAll('#iteration-table thead th')).map(th => th.textContent);
+            const rows = Array.from(document.querySelectorAll('#iteration-table tbody tr'));
+            
+            // Prepare data for export
+            const exportData = rows.map(row => {
+                const rowData = {};
+                const cells = Array.from(row.querySelectorAll('td'));
+                headers.forEach((header, index) => {
+                    rowData[header] = cells[index].textContent;
+                });
+                return rowData;
+            });
+
+            // Create worksheet
+            const ws = XLSX.utils.json_to_sheet(exportData);
+            
+            // Create workbook and add worksheet
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "Iteration Details");
+            
+            // Generate file and download
+            XLSX.writeFile(wb, "economic_dispatch_iterations.xlsx");
+            
+            // Show success message
+            Swal.fire({
+                icon: 'success',
+                title: 'Export Successful',
+                text: 'Iteration details have been exported to Excel',
+                timer: 2000,
+                showConfirmButton: false
+            });
+        });
+
+        // Economic Dispatch Calculation Function
+        function economic_dispatch_cubic(generator_data, p_load, fuel_cost, lambda_initial = 8.0, tolerance = 0.1, max_iterations = 1000) {
+            const num_generators = generator_data.length;
+            let lambda_current = lambda_initial;
+            let lambda_prev = lambda_initial;
+            let iteration_details = [];
+            
+            for (let i = 0; i < max_iterations; i++) {
+                let p_generated = [];
+                let p_total_generated = 0;
+                
+                // Calculate P for each generator
+                for (let gen of generator_data) {
+                    // Coefficients for quadratic equation: (3D)P² + (2C)P + (B - λ) = 0
+                    const a_quad = 3 * gen.D * fuel_cost;
+                    const b_quad = 2 * gen.C * fuel_cost;
+                    const c_quad = gen.B * fuel_cost - lambda_current;
+                    
+                    // Calculate discriminant (b² - 4ac)
+                    const discriminant = b_quad**2 - 4 * a_quad * c_quad;
+                    
+                    let p_i = 0;
+                    if (discriminant >= 0) {
+                        // Take the positive root that makes physical sense
+                        const p_i_sol1 = (-b_quad + Math.sqrt(discriminant)) / (2 * a_quad);
+                        const p_i_sol2 = (-b_quad - Math.sqrt(discriminant)) / (2 * a_quad);
+                        // Usually the larger solution is relevant for normal operation range
+                        p_i = Math.max(p_i_sol1, p_i_sol2);
+                    } else {
+                        // If no real solution, generator can't meet this lambda (set to P_min)
+                        p_i = gen.p_min;
+                    }
+                    
+                    // Apply generator constraints (P_min and P_max)
+                    p_i = Math.max(gen.p_min, Math.min(p_i, gen.p_max));
+                    p_generated.push(p_i);
+                    p_total_generated += p_i;
+                }
+                
+                // Calculate mismatch (epsilon)
+                const epsilon = p_load - p_total_generated;
+                
+                // Store iteration details for display
+                iteration_details.push({
+                    iteration: i + 1,
+                    lambda: lambda_current,
+                    total_power: p_total_generated,
+                    power_schedule: [...p_generated]
+                });
+                
+                // Check convergence
+                if (Math.abs(epsilon) <= tolerance) {
+                    return {
+                        lambda_final: lambda_current,
+                        power_schedule: p_generated,
+                        total_generation: p_total_generated,
+                        iterations: i + 1,
+                        iteration_details: iteration_details
+                    };
+                }
+                
+                // Update Lambda
+                if (i === 0) {
+                    lambda_prev = lambda_current;
+                    if (epsilon > 0) {
+                        lambda_current = lambda_initial * 1.10;
+                    } else {
+                        lambda_current = lambda_initial * 0.90;
+                    }
+                } else {
+                    const p_prev = iteration_details[i-1].total_power;
+                    const lambda_temp = lambda_current;
+                    
+                    // This formula will automatically reduce lambda if epsilon is negative
+                    if (Math.abs(p_total_generated - p_prev) > 1e-6) {
+                        lambda_current = lambda_current + epsilon * (lambda_current - lambda_prev) / (p_total_generated - p_prev);
+                    } else {
+                        lambda_current += 0.1 * (epsilon > 0 ? 1 : -1);
+                    }
+                    
+                    lambda_prev = lambda_temp;
+                }
+            }
+            
+            return null; // Failed to converge
+        }
+    </script>
+</body>
+</html>
